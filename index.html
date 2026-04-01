@@ -176,23 +176,26 @@
     <div class="empty" id="empty">항목이 없습니다. 위에서 추가해 보세요!</div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
-    const STORAGE_KEY = 'shopping-list';
+    const SUPABASE_URL = 'https://njoiixswqksyknjibwyr.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5qb2lpeHN3cWtzeWtuamlid3lyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzUwNDQ4ODMsImV4cCI6MjA5MDYyMDg4M30.CSd9TE7cJsrtvxYGdX3DH2ZNypuGxUjsHF57dIKDxmo';
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    function load() {
-      try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
+    async function loadItems() {
+      const { data, error } = await supabase
+        .from('shopping_items')
+        .select('*')
+        .order('created_at', { ascending: true });
+      if (error) {
+        console.error('Load error:', error);
         return [];
       }
+      return data;
     }
 
-    function save(items) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    }
-
-    function render() {
-      const items = load();
+    async function render() {
+      const items = await loadItems();
       const list = document.getElementById('list');
       const empty = document.getElementById('empty');
       const stats = document.getElementById('stats');
@@ -211,14 +214,14 @@
       const checked = items.filter(i => i.checked).length;
       stats.textContent = `총 ${items.length}개 · 완료 ${checked}개`;
 
-      items.forEach((item, index) => {
+      items.forEach((item) => {
         const li = document.createElement('li');
         if (item.checked) li.classList.add('checked');
 
         li.innerHTML = `
-          <div class="checkbox" onclick="toggleItem(${index})"></div>
+          <div class="checkbox" onclick="toggleItem(${item.id})"></div>
           <span class="item-text">${escapeHtml(item.name)}</span>
-          <button class="delete-btn" onclick="deleteItem(${index})" title="삭제">×</button>
+          <button class="delete-btn" onclick="deleteItem(${item.id})" title="삭제">×</button>
         `;
 
         list.appendChild(li);
@@ -231,31 +234,50 @@
       return div.innerHTML;
     }
 
-    function addItem() {
+    async function addItem() {
       const input = document.getElementById('itemInput');
       const name = input.value.trim();
       if (!name) return;
 
-      const items = load();
-      items.push({ name, checked: false });
-      save(items);
+      const { error } = await supabase
+        .from('shopping_items')
+        .insert({ name, checked: false });
+      if (error) {
+        console.error('Insert error:', error);
+        return;
+      }
       input.value = '';
       input.focus();
-      render();
+      await render();
     }
 
-    function toggleItem(index) {
-      const items = load();
-      items[index].checked = !items[index].checked;
-      save(items);
-      render();
+    async function toggleItem(id) {
+      const { data } = await supabase
+        .from('shopping_items')
+        .select('checked')
+        .eq('id', id)
+        .single();
+      const { error } = await supabase
+        .from('shopping_items')
+        .update({ checked: !data.checked })
+        .eq('id', id);
+      if (error) {
+        console.error('Toggle error:', error);
+        return;
+      }
+      await render();
     }
 
-    function deleteItem(index) {
-      const items = load();
-      items.splice(index, 1);
-      save(items);
-      render();
+    async function deleteItem(id) {
+      const { error } = await supabase
+        .from('shopping_items')
+        .delete()
+        .eq('id', id);
+      if (error) {
+        console.error('Delete error:', error);
+        return;
+      }
+      await render();
     }
 
     document.getElementById('itemInput').addEventListener('keydown', (e) => {
